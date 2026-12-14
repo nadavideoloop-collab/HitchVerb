@@ -1,0 +1,63 @@
+name: Build HitchVerb
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        # no fixed -G: uses whatever Visual Studio the runner has
+        run: cmake -S . -B build -A x64
+      - name: Build VST3 + Standalone
+        run: cmake --build build --config Release --target HitchVerb_VST3 HitchVerb_Standalone --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HitchVerb-Windows
+          path: |
+            build/HitchVerb_artefacts/Release/VST3
+            build/HitchVerb_artefacts/Release/Standalone
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -S . -B build -G Xcode "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      - name: Build VST3 + AU
+        run: cmake --build build --config Release --target HitchVerb_VST3 HitchVerb_AU --parallel
+      - name: Ad-hoc sign
+        run: |
+          codesign --force --deep -s - build/HitchVerb_artefacts/Release/VST3/HitchVerb.vst3
+          codesign --force --deep -s - build/HitchVerb_artefacts/Release/AU/HitchVerb.component
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HitchVerb-macOS
+          path: |
+            build/HitchVerb_artefacts/Release/VST3
+            build/HitchVerb_artefacts/Release/AU
+          if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxext-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build VST3
+        run: cmake --build build --target HitchVerb_VST3 --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HitchVerb-Linux
+          path: build/HitchVerb_artefacts/Release/VST3
+          if-no-files-found: error
